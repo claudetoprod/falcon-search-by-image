@@ -1,0 +1,32 @@
+{
+  "id": "MJFALCONIMAGE",
+  "version": "1.0.0",
+  "platform": "all",
+  "arch": "all",
+  "name": "Search by Image",
+  "logo": "/logo.png",
+  "keywords": ["image", "search", "source"],
+  "devTools": false,
+  "main": {
+    "url": "index.html",
+    "width": 560,
+    "height": 680,
+    "minWidth": 380,
+    "minHeight": 460,
+    "backgroundColor": "#17191d",
+    "resizable": true,
+    "multiple": false,
+    "runAfterInstall": false
+  },
+  "falcon": {
+    "imageHandoff": {
+      "destinations": {
+        "google": { "url": "https://images.google.com/", "method": "savePng" },
+        "bing": { "url": "https://www.bing.com/visualsearch", "method": "copyImage" },
+        "yandex": { "url": "https://www.yandex.com/images", "method": "savePng" },
+        "tineye": { "url": "https://tineye.com/", "method": "copyImage" },
+        "saucenao": { "url": "https://saucenao.com/", "method": "copyImage" }
+      }
+    }
+  }
+}

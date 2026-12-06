@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';
+    script-src 'self' falcon-plugin://content.invalid https://falcon-plugin.content.invalid;
+    style-src 'self' falcon-plugin://content.invalid https://falcon-plugin.content.invalid;
+    img-src 'self' falcon-plugin://content.invalid https://falcon-plugin.content.invalid file: data:;
+    base-uri 'none'; form-action 'none'">
+  <title>Search by Image</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="model.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="heading">
+      <img src="logo.png" width="40" height="40" alt="">
+      <h1>Search by Image</h1>
+    </header>
+
+    <section id="selection" class="selection" aria-label="Selected Image">
+      <div class="preview">
+        <img id="preview" alt="" hidden>
+        <svg id="preview-placeholder" width="26" height="26" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <rect x="2.5" y="3.5" width="19" height="17" rx="3"/>
+          <circle cx="8" cy="9" r="1.5"/>
+          <path d="m3 17 5-4 3 2 5-6 5 6"/>
+        </svg>
+      </div>
+      <div class="selection-details" aria-live="polite">
+        <h2 id="selection-title">Loading Selection</h2>
+        <p id="selection-detail"></p>
+      </div>
+    </section>
+
+    <fieldset>
+      <legend>Search Provider</legend>
+      <div id="providers"></div>
+    </fieldset>
+
+    <div class="handoff">
+      <p id="directions" hidden></p>
+      <button id="open-provider" type="button" aria-describedby="directions" disabled>Choose a Provider</button>
+      <p id="status" role="status" hidden></p>
+    </div>
+  </main>
+</body>
+</html>
