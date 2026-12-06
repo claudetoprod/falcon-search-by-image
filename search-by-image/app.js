@@ -2,6 +2,8 @@
 
 const $ = id => document.getElementById(id);
 const host = window.eagle;
+const eagleHandoff = typeof require === "function" && typeof host?.shell?.openExternal === "function"
+  && typeof host?.clipboard?.writeImage === "function" && typeof host?.dialog?.showSaveDialog === "function";
 const preview = $("preview");
 const placeholder = $("preview-placeholder");
 const action = $("open-provider");
@@ -28,7 +30,7 @@ function showStatus(message = "", error = false) {
 
 function renderControls() {
   $("providers").closest("fieldset").disabled = working;
-  action.disabled = working || !provider || selection.kind !== "bound";
+  action.disabled = working || !provider || !["bound", "eagle"].includes(selection.kind);
   action.textContent = !provider ? "Choose a Provider"
     : provider.method === "copyImage" ? "Copy Image and Open Browser" : "Save PNG and Open Browser";
 
@@ -78,21 +80,24 @@ function renderSelection() {
       detail = "Open Search by Image again from the image’s item menu.";
       break;
     case "empty":
-      detail = "Select an image in Falcon. Open Search by Image from its item menu.";
+      detail = eagleHandoff ? "Select an image in Eagle, then open Search by Image again."
+        : "Select an image in Falcon. Open Search by Image from its item menu.";
       break;
     case "multiple":
       title = "Select One Image";
-      detail = "Select a single image in Falcon, then open Search by Image from its item menu.";
+      detail = eagleHandoff ? "Select a single image in Eagle, then open Search by Image again."
+        : "Select a single image in Falcon, then open Search by Image from its item menu.";
       break;
     case "unsupported":
-      detail = "Choose a raster image, such as a PNG or JPEG.";
+      detail = eagleHandoff ? "Choose a PNG or JPEG image in Eagle."
+        : "Choose a raster image, such as a PNG or JPEG.";
       break;
     case "ready":
     case "raster":
       detail = "Open Search by Image from this image’s item menu in Falcon.";
       break;
     case "no-handoff":
-      detail = "This Falcon build does not support image handoff from plugins.";
+      detail = "Open this project in a version of Falcon with image handoff support.";
       break;
   }
   $("selection-title").textContent = title;
@@ -145,9 +150,13 @@ async function refresh() {
     let next;
     if (handoff?.item) {
       next = SearchModel.select([], handoff.item);
+    } else if (host.falcon?.imageHandoff) {
+      next = { kind: "empty" };
     } else {
       next = await selectionInLibrary();
-      if (!handoff && boundLibrary === undefined && (next.kind === "ready" || next.kind === "raster")) {
+      if (eagleHandoff && next.kind === "ready") next = { ...next, kind: "eagle" };
+      else if (eagleHandoff && next.kind === "raster") next = { ...next, kind: "unsupported" };
+      else if (!handoff && boundLibrary === undefined && (next.kind === "ready" || next.kind === "raster")) {
         next = { ...next, kind: "no-handoff" };
       }
     }
@@ -171,6 +180,33 @@ function scheduleRefresh() {
   timer = setTimeout(refresh, 30);
 }
 
+async function openInEagle(item, choice) {
+  const path = host.library?.path;
+  const selected = await selectionInLibrary();
+  if (selected.kind !== "ready" || selected.item.id !== item.id || path !== host.library?.path) {
+    throw new Error("The selection changed.");
+  }
+  const { nativeImage } = require("electron");
+  const image = nativeImage.createFromPath(selected.item.filePath);
+  if (image.isEmpty()) throw new Error("The image is unavailable.");
+
+  if (choice.method === "copyImage") {
+    await host.clipboard.writeImage(image);
+  } else {
+    const filename = SearchModel.name(selected.item).replace(/\.[^.]+$/, "")
+      .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+    const { canceled, filePath } = await host.dialog.showSaveDialog({
+      title: "Save Image for Search",
+      defaultPath: `${filename}-search.png`,
+      filters: [{ name: "PNG image", extensions: ["png"] }]
+    });
+    if (canceled || !filePath) return false;
+    await require("node:fs/promises").writeFile(filePath, image.toPNG(), { flag: "wx" });
+  }
+  await host.shell.openExternal(choice.url);
+  return true;
+}
+
 preview.addEventListener("load", () => {
   preview.hidden = false;
   placeholder.hidden = true;
@@ -180,7 +216,8 @@ preview.addEventListener("error", clearPreview);
 action.addEventListener("click", event => {
   if (!event.isTrusted || action.disabled) return;
   const handoff = handoffForCurrentLibrary();
-  if (!handoff?.item || handoff.item.id !== selection.item.id) {
+  const isEagle = selection.kind === "eagle";
+  if (!isEagle && handoff?.item?.id !== selection.item.id) {
     showStatus("This image is no longer available. Open Search by Image again.", true);
     return;
   }
@@ -194,7 +231,7 @@ action.addEventListener("click", event => {
   // The host checks this click while it is in progress.
   let result;
   try {
-    result = handoff.open(choice.id, event);
+    result = isEagle ? openInEagle(selection.item, choice) : handoff.open(choice.id, event);
   } catch (error) {
     result = Promise.reject(error);
   }
@@ -207,8 +244,11 @@ action.addEventListener("click", event => {
         ? `Image copied. Paste it in ${choice.name} to search.`
         : `PNG saved. Choose it in ${choice.name} to search.`);
     }
-  }).catch(() => {
-    if (current === revision) showStatus("Could not prepare the image or open the browser. Try again.", true);
+  }).catch(error => {
+    if (current !== revision) return;
+    const message = error?.code === "EEXIST" ? "Choose a new filename for the PNG."
+      : "Could not prepare the image or open the browser. Try again.";
+    showStatus(message, true);
   }).finally(() => {
     if (current !== revision) return;
     working = false;
